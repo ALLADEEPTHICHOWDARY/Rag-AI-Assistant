@@ -9,16 +9,28 @@ generator = pipeline(
     model="google/flan-t5-base"
 )
 
-def build_vectorstore(text):
-    splitter = CharacterTextSplitter(chunk_size=200, chunk_overlap=30)
+
+def build_vectorstore(text, source_name="Uploaded document"):
+
+    splitter = CharacterTextSplitter(
+        chunk_size=500,
+        chunk_overlap=80,
+    )
+
     docs = splitter.create_documents([text])
+
+    for index, doc in enumerate(docs):
+        doc.metadata.update({
+            "source": source_name,
+            "chunk_id": index + 1,
+        })
 
     embeddings = HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-MiniLM-L6-v2"
     )
 
-    vectorstore = FAISS.from_documents(docs, embeddings)
-    return vectorstore
+    return FAISS.from_documents(docs, embeddings)
+
 
 
 def get_response(query, vectorstore):
