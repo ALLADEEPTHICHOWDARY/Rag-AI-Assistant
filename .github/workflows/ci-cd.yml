@@ -53,11 +53,22 @@ jobs:
 
       - name: Validate application health
         run: |
-          curl --fail \
-            --retry 30 \
-            --retry-delay 5 \
-            --retry-connrefused \
-            http://localhost:8501/_stcore/health
+          echo "Waiting for Streamlit application to start..."
+
+          for i in {1..60}; do
+            if curl --fail --silent --max-time 5 http://localhost:8501/_stcore/health; then
+              echo "Application is healthy"
+              exit 0
+            fi
+
+            echo "Attempt $i/60: Application not ready"
+            sleep 5
+          done
+
+          echo "Application health check failed"
+          docker ps -a
+          docker logs rag-test-container
+          exit 1
 
       - name: Display container logs
         if: always()
