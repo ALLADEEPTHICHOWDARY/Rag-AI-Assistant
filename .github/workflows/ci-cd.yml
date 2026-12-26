@@ -1,0 +1,96 @@
+
+name: Agentic RAG CI-CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set image name
+        run: |
+          echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: rag-ai-assistant:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run automated tests
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/app" \
+            --entrypoint python \
+            rag-ai-assistant:ci \
+            -m pytest tests/ -v
+
+      - name: Start application container
+        run: |
+          docker run -d \
+            --name rag-test-container \
+            -p 8501:8501 \
+            rag-ai-assistant:ci
+
+      - name: Validate application health
+        run: |
+          echo "Waiting for Streamlit application to start..."
+
+          for i in {1..60}; do
+            if curl --fail --silent --max-time 5 http://localhost:8501/_stcore/health; then
+              echo "Application is healthy"
+              exit 0
+            fi
+
+            echo "Attempt $i/60: Application not ready"
+            sleep 5
+          done
+
+          echo "Application health check failed"
+          docker ps -a
+          docker logs rag-test-container
+          exit 1
+
+      - name: Display container logs
+        if: always()
+        run: docker logs rag-test-container || true
+
+      - name: Clean up test container
+        if: always()
+        run: docker rm -f rag-test-container || true
+
+      - name: Log in to GitHub Container Registry
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Docker image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          docker tag rag-ai-assistant:ci $IMAGE_NAME:latest
+          docker tag rag-ai-assistant:ci $IMAGE_NAME:${{ github.sha }}
+
+          docker push $IMAGE_NAME:latest
+          docker push $IMAGE_NAME:${{ github.sha }}
