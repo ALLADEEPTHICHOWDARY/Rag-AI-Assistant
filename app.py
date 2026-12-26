@@ -53,7 +53,10 @@ if "agent" not in st.session_state:
 # Build Knowledge Base
 if st.sidebar.button("Build Knowledge Base"):
     if document:
-        st.session_state.vectorstore = build_vectorstore(document)
+        st.session_state.vectorstore = build_vectorstore(
+                document,
+                source_name=uploaded_file.name,
+            )
         document_search.set_vectorstore(st.session_state.vectorstore)
         st.sidebar.success("✅ Knowledge base created!")
     else:

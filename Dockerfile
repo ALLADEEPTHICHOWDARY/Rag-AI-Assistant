@@ -10,8 +10,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python deps first so this layer is cached across code-only changes
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
+RUN pip install --no-cache-dir \
+    --default-timeout=300 \
+    --retries=10 \
+    -r requirements.txt
 # Pre-download the HF models into the image so cold starts on Container Apps
 # don't hit HuggingFace at request time
 RUN python -c "from transformers import pipeline; pipeline('text2text-generation', model='google/flan-t5-base')" && \
